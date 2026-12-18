@@ -557,7 +557,7 @@ const FAQ = [
   ["頂端出現紅色提醒是什麼意思？", `代表已經有 2 個以上的開獎日沒有新資料，可能是自動抓號出了問題。統計還是可以看，只是少了最近幾期。告訴管理者處理就好。過年停開期間也會出現這個提醒，屬於正常。`],
   ["頂端寫「離線資料」是什麼意思？", `手機現在連不上網路，顯示的是上次存在手機裡的資料。連上網路後往下拉重新整理就會更新。`],
   ["打開後一直顯示「讀取資料中」或「更新中…」？", `資料放在 Google 的伺服器，閒置一陣子後第一次讀取比較慢，大約要等 5 秒。如果超過 30 秒，請確認網路，再往下拉重新整理。`],
-  ["畫面跟別人的不一樣、新功能沒出現？", `app 更新後，手機可能還在用舊版。把 app 完全關掉（從背景滑掉）再打開一次，就會換成新版。`],
+  ["畫面跟別人的不一樣、新功能沒出現？", `app 更新後，手機可能還在用舊版。在畫面最上面往下拉，或把 app 完全關掉（從背景滑掉）再打開，就會換成新版。頁面最下面有版本號，可以跟別人比對。`],
   ["iPhone 找不到「加入主畫面」？", `要用 Safari 打開才有這個選項。從 LINE 點開的話，先按 LINE 畫面右上或右下角的選單，選「用 Safari 開啟」或「用預設瀏覽器開啟」，再按分享鈕。`],
   ["「冷熱」和「遺漏」有什麼不同？", `冷熱看的是一段期間「總共開幾次」，遺漏看的是從最新一期往回數「連續幾期沒開」。例如某個號碼近 100 期開了 10 次，但如果都集中在前面，最近可能已經 40 幾期沒開。「號碼 › 單號遺漏」看每個號碼，「尾數 › 遺漏」看每個尾數。`],
   ["「雙遺漏」是什麼？要特別買嗎？", `號碼本身超過 20 期沒開，而且它的尾數也超過平均 3 倍沒開（尾 0 是 6 期以上，其他尾數 4 期以上），就標為「雙遺漏」。這只是觀察，不代表比較會開。「回測」裡的「追遺漏號」策略就是每期買最久沒開的 5 個號碼，用過去 700 多期實際跑的結果，跟亂選差不多。`],
@@ -913,6 +913,10 @@ document.addEventListener("click", async e=>{
   else if(act==="ev"){ a.disabled=true; a.textContent="模擬中…"; setTimeout(()=>{ S.ev=G.id==="m6"?simulateEVM6(S.draws):simulateEV(S.draws); render(); },30); }
 });
 
+/* ---------- 檢查程式新版 ---------- */
+let swReg=null;
+function checkUpdate(){ if(swReg) swReg.update().catch(()=>{}); }
+
 /* ---------- 下拉重新整理 ---------- */
 // 在最上面往下拉超過一段距離再放開，就重新向雲端讀資料
 const PULL = 64;
@@ -930,7 +934,7 @@ document.addEventListener("touchend", async ()=>{
   if(startY===null) return;
   startY=null;
   if(pullH<PULL){ setPull(0); return; }
-  S.refreshing=true; setPull(44, "更新中…");
+  S.refreshing=true; setPull(44, "更新中…"); checkUpdate();
   await fetchLatest();
   S.refreshing=false;
   setPull(44, S.source==="online" ? "已更新" : "連不上網路，顯示上次的資料");
@@ -944,7 +948,8 @@ let startGame=null; try{ startGame=localStorage.getItem(GAME_KEY); }catch(e){}
 if(GAMES[hashParts[0]]){ startGame=hashParts.shift(); }
 if(!GAMES[startGame]) startGame="539";
 G=GAMES[startGame]; S.game=startGame; setGame(G.N, G.k);
-if(!location.hash) $("#chooser").hidden=false;   // 一打開先選彩券
+let autoReload=false; try{ autoReload=!!sessionStorage.getItem("t539_reload"); sessionStorage.removeItem("t539_reload"); }catch(e){}
+if(!location.hash && !autoReload) $("#chooser").hidden=false;   // 一打開先選彩券（自動換新版時不用再選）
 const hashTab=hashParts[0]||"";
 for(const g in GROUPS) if(g!=="data" && GROUPS[g].some(([t])=>t===hashTab)){ S.group=g; S.tab=hashTab; }
 if((S.group==="data" && !S.admin) || (G.id==="m6" && S.group==="data")){ S.group="tail"; S.tab=GROUPS.tail[0][0]; }
@@ -957,8 +962,13 @@ if("serviceWorker" in navigator){
   // 已經有舊版小幫手時，新版接手後自動重新載入一次，畫面馬上換成新版
   let hadOld=!!navigator.serviceWorker.controller, reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange", ()=>{
-    if(hadOld && !reloaded){ reloaded=true; location.reload(); }
+    if(!hadOld){ hadOld=true; return; }   // 第一次安裝，不用重新載入
+    if(!reloaded){ reloaded=true; try{ sessionStorage.setItem("t539_reload","1"); }catch(e){} location.reload(); }
   });
-  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r=>r.update()).catch(()=>{});
+  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r=>{ swReg=r; checkUpdate(); }).catch(()=>{});
+  // 從背景切回來時也檢查一次新版
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) checkUpdate(); });
 }
+// 頁尾顯示版本號，方便確認手機是不是最新版
+$("#ver").textContent="版本 "+((document.querySelector('script[src*="app.js"]').src.split("v=")[1])||"");
 })();
