@@ -201,3 +201,11 @@ table.trk .sballs{flex-wrap:nowrap;gap:2px}
 .hrow.m6 .gball{width:min(40px,10.2vw);height:min(40px,10.2vw);font-size:min(19px,5vw)}
 table.ev6 th,table.ev6 td:first-child{white-space:nowrap}
 table.ev6 td{padding-left:3px;padding-right:3px}
+/* 6中3 訊號的組 A（紅）、組 B（綠） */
+.gball.ga{background:radial-gradient(circle at 34% 30%,#F0705F,#C9301F 62%);color:#fff}
+.gball.gb{background:radial-gradient(circle at 34% 30%,#4CC088,#14804C 62%);color:#fff}
+.gball.ring-a{box-shadow:0 0 0 3px #C9301F}
+.gball.ring-b{box-shadow:0 0 0 3px #14804C}
+.hmark{padding:4px 16px 0}
+.hmark .seg{margin-top:6px}
+.abkey{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-weight:500}

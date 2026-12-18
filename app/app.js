@@ -29,7 +29,7 @@ const ADMIN_KEY = "t539_admin";  // 管理者密碼只存在這支手機，按�
 const S = {
   group: "tail", tab: "dist", last: {}, range: 100, draws: [], source: "loading", fetchedAt: 0,
   randomPick: null, test: null, ev: null, evPer: 1,
-  game: "539", store: {}, btWin: 150, sigW: 150, histN: 100, admin: "", csv: null, msg: "", msgErr: false, busy: false, refreshing: false
+  game: "539", store: {}, btWin: 150, sigW: 150, histN: 100, histMark: true, admin: "", csv: null, msg: "", msgErr: false, busy: false, refreshing: false
 };
 try{ S.admin = localStorage.getItem(ADMIN_KEY) || ""; }catch(e){}
 
@@ -284,18 +284,40 @@ function viewNum(){
     <div class="verdict ${ok?"":"warn"}">${GN} 個號碼的卡方值 ${chi.toFixed(1)}（門檻 ${crit.toFixed(1)}）。${ok?"冷熱差距在純隨機的範圍內。":"差距超過一般隨機波動，可以檢查資料，或是資料期數太少。"}單號切得比尾數細，每格的樣本更少，所以看起來會比尾數更「冷熱分明」，但那多半是雜訊。</div></div>`;
 }
 
+// 6 中 3 目前的訊號（每種找規律期數算一次就記住）
+function sigNow(W){
+  const L=S.draws; if(L.length<SIG_W+30) return "none";
+  if(!S.sig) S.sig={};
+  if(!S.sig[W]) S.sig[W]=E_().signal(L, L.length, W)||"none";
+  return S.sig[W];
+}
+// 號碼屬於組 A 還是組 B → 球的顏色
+const abClass = s => v => s==="none" ? "" : s.a.t.includes(v) ? " ga" : s.b.t.includes(v) ? " gb" : "";
+const abBalls = (nums, ab, sm) => nums.map(v=>`<span class="gball${sm?" sm":""}${ab(v)}">${pad2(v)}</span>`).join("");
+// 歷史頁的一期：特別號維持藍色，屬於 A／B 時加同色外圈
+function histBalls(x, ab){
+  if(G.id!=="m6") return abBalls(x.n, ab);
+  return abBalls(x.main, ab)+`<span class="plus">+</span><span class="gball sp${ab(x.s).replace(" g"," ring-")}">${pad2(x.s)}</span>`;
+}
+
 function viewHist(){
   const L=S.draws; if(!L.length) return emptyHTML();
+  const sig=S.histMark?sigNow(S.sigW):"none", ab=abClass(sig);
   const P=G.id==="m6"?L.map(x=>x.no):periods(L), n=S.histN==="all"?L.length:Math.min(S.histN, L.length);
   const opts=[[10,"最近 10 期"],[20,"最近 20 期"],[30,"最近 30 期"],[40,"最近 40 期"],[100,"最近 100 期"],[200,"最近 200 期"],["all","全部"]];
   const rows=[];
   for(let i=L.length-1;i>=L.length-n;i--){
     const d=new Date(L[i].d+"T00:00:00Z");
-    rows.push(`<div class="hrow${G.id==="m6"?" m6":""}"><div class="hmeta"><span>${P[i]}</span><span>${L[i].d}（${WEEK[d.getUTCDay()]}）</span></div><div class="hballs">${drawBalls(L[i])}</div></div>`);
+    rows.push(`<div class="hrow${G.id==="m6"?" m6":""}"><div class="hmeta"><span>${P[i]}</span><span>${L[i].d}（${WEEK[d.getUTCDay()]}）</span></div><div class="hballs">${histBalls(L[i], ab)}</div></div>`);
   }
   return `<div class="panel hpanel"><div class="hhead"><h2>開獎歷史</h2>
     <select id="histSel">${opts.map(([v,t])=>`<option value="${v}" ${String(S.histN)===String(v)?"selected":""}>${t}</option>`).join("")}</select></div>
     <p class="note" style="padding:0 16px">號碼依大小排列${G.id==="m6"?"，最後一顆藍色球是特別號":""}。共 ${L.length} 期，從 ${L[0].d} 開始。</p>
+    <div class="hmark"><p class="note">用顏色標出 6中3 訊號（找規律用近幾期）：</p>
+      <div class="seg"><button data-hmark="off" aria-pressed="${!S.histMark}">不標</button>${SIG_WS.map(x=>`<button data-sigw="${x}" aria-pressed="${S.histMark&&x===S.sigW}">${x} 期</button>`).join("")}</div>
+      ${!S.histMark?"":sig==="none"?'<p class="note">目前沒有訊號。</p>':`<div class="abkey"><span>組 A <span class="sballs">${abBalls(sig.a.t,ab,1)}</span></span><span>組 B <span class="sballs">${abBalls(sig.b.t,ab,1)}</span></span></div>
+      <p class="note">這是<b>目前</b>訊號的號碼，標在過去每一期上，用來看它們以前何時開出，不是當時的預測，也不代表下一期比較會開。${G.id==="m6"?"特別號剛好是組 A 或組 B 的號碼時，藍球會加紅圈或綠圈。":""}</p>`}
+    </div>
     <div class="hlist">${rows.join("")}</div></div>`;
 }
 
@@ -510,7 +532,7 @@ function viewHowto(){
     <p class="note">單號冷熱用金色號碼球顯示，每顆球下面紅字是開出幾次、藍字是已經幾期沒開，框起來的是最新一期開出的號碼。另外還有每個號碼已經幾期沒開的排行、每期跟上期重複幾個、和值與奇偶大小比例。「單號遺漏」最上面會比對號碼和尾數的遺漏，兩個都很久沒開的號碼標為「雙遺漏」。</p>
     ${shot("num.png","單號冷熱頁的畫面")}
     <h3>歷史</h3>
-    <p class="note">每一期的期別、日期、星期和 5 個號碼，可以選看最近 10、20、30、40、100、200 期或全部。</p>
+    <p class="note">每一期的期別、日期、星期和 5 個號碼，可以選看最近 10、20、30、40、100、200 期或全部。上方可以用顏色標出 6中3 訊號目前的號碼：紅色是組 A、綠色是組 B，方便看它們以前何時開出；不想看就按「不標」。</p>
     ${shot("hist.png","開獎歷史頁的畫面")}
     <h3>回測 › 選號回測、期望值、6中3訊號、追蹤紀錄</h3>
     <p class="note">用過去的資料試 8 種選號方法（包括追熱、追冷、追遺漏），看有沒有比亂選厲害；以及每買一注平均能拿回多少錢。「6中3訊號」照網路影片的 KD 方法算出 6 個號碼（兩組三球；找規律可切換用近 30、60、150 期，各列出中 1、2、3 個的次數，另列前 10 名候選組合），並用最近 30 期、150 期回測它有沒有用（另有依波峰預測的第二版）。「追蹤紀錄」從 10/12 起每期自動記錄 6 種版本事前算出的號碼和實際中了幾個，用來公平地往後驗證。</p>
@@ -544,6 +566,7 @@ const FAQ = [
   ["六合彩和 539 有什麼不同？", `今彩539 是 39 個號碼開 5 個；香港六合彩是 49 個號碼開 6 個，再加開 1 個特別號。這個 app 統計六合彩時，6 個主號加特別號共 7 個號碼一起算，所有理論值（平均次數、卡方門檻、遺漏機率等）都用 49 取 7 重新計算，不是套用 539 的數字。六合彩的資料來自香港賽馬會官方。`],
   ["六合彩的期望值怎麼算？", `六合彩一注 10 元（港幣）。四獎到七獎是固定金額（9,600、640、320、40 元），頭獎到三獎每期依彩池分配、金額不同，app 用賽馬會公布的每期實際派彩平均。算出來每注平均只拿回約 5.5 元，回收率約 55%，跟 539 差不多。`],
   ["六合彩的「6中3」是什麼意思？", `六合彩一注本來就是選 6 個號碼，6 個主號中 3 個以上就有獎（七獎 40 元起），所以六合彩的「6 中 3」就是「這一注有中獎」，回測用當期實際派彩計算。找規律時，三個號碼「3 中 2」是看每期 7 個號碼（含特別號），跟其他統計頁一致。追蹤紀錄從 10/12 之後的第一期開始，跟 539 的追蹤分開記錄。`],
+  ["歷史頁的紅球、綠球是什麼？", `紅球是 6中3 訊號「組 A」的三個號碼，綠球是「組 B」的三個號碼，其他維持金色。標的是「目前」這組訊號，讓你看它們過去何時開出；同一期有 2 顆同色，就是那組「3 中 2」。這些組合本來就是挑過去看起來整齊的，所以過去有規律是挑選的結果，不代表下一期比較會開。`],
   ["怎麼切換 539 和六合彩？", `一打開 app 會先讓你選；進去之後按最上面的「539｜六合彩」就能切換。兩種的資料都會存在手機裡，切換很快。`],
   ["為什麼尾 0 的次數特別少？", `尾 0 只有 10、20、30 三個號碼，其他尾數都有 4 個（例如尾 1 是 1、11、21、31），所以尾 0 本來就比較少出現。app 裡的排名和「雙冷」都已經校正過這一點。`],
   ["「卡方值」是什麼？", `用來判斷「實際次數跟理論值的差距，是不是運氣就能解釋」。低於門檻（尾數 16.9、單號 53.4）代表差距在正常範圍內，純屬運氣。`],
@@ -620,9 +643,7 @@ function sinceLastHit(L, nums, need){
 }
 function viewSig(){
   const L=S.draws, W=S.sigW, E=E_(); if(L.length<SIG_W+30) return emptyHTML();
-  if(!S.sig) S.sig={};
-  if(!S.sig[W]) S.sig[W]=E.signal(L, L.length, W)||"none";
-  const s=S.sig[W], last=L[L.length-1];
+  const s=sigNow(W), ab=abClass(s), last=L[L.length-1];
   let html=`<div class="panel"><h2>6 中 3 訊號</h2>
     <p class="note">照 YouTube「樂透統計學」影片的概念做的：在 ${E.nTri} 組三球組合裡，找近 ${W} 期「3 中 2」命中間隔最規律、而且目前在低點的兩組，配成 6 個號碼。這一頁是用來<b>驗證</b>這個方法，請看最下面的回測結果。</p>
     <div class="range">找規律用</div>
@@ -631,12 +652,13 @@ function viewSig(){
   if(s==="none") return html+`<div class="verdict">用近 ${W} 期、到 ${dateLabel(last.d)} 的資料，目前沒有符合條件的組合。</div></div>`+sigMethodHTML(W)+sigTestHTML();
   const since6=E.since6(L, s.six);
   html+=`<p class="note">用到 ${dateLabel(last.d)} 為止的資料算出：</p>
-    <div class="latest sixb">${s.six.map(ballHTML).join("")}</div>
+    <div class="latest sixb">${abBalls(s.six, ab)}</div>
+    <p class="note">紅色是組 A、綠色是組 B。</p>
     <p class="note">這 6 個號碼上一次「${E.sixLong}」：${since6?`${since6.ago} 期前（${dateLabel(since6.d)}）`:`近 ${L.length} 期都沒有`}。隨機挑 6 個號碼，平均每 ${Math.round(1/E.P6())} 期就會遇到一次。</p>
     ${sigChart(E.series6(L, s.six, Math.max(W,60)))}</div>`;
   const grp=(name,g)=>{
     const since=sinceLastHit(L, g.t, 2);
-    return `<div class="panel"><h2 class="gh">${name}${sballs(g.t)}</h2>
+    return `<div class="panel"><h2 class="gh">${name}<span class="sballs">${abBalls(g.t, ab, 1)}</span></h2>
       <div class="kpis"><div><span>近 ${W} 期 3 中 2</span><b>${g.m} 次</b></div><div><span>平均間隔</span><b>${g.mean.toFixed(1)} 期</b></div><div><span>已幾期沒中</span><b>${g.g} 期</b></div></div>
       <p class="note">間隔穩定度 ${g.cv.toFixed(2)}（越小越規律）、K 值 ${g.K.toFixed(1)}。上次 3 中 2：${since?dateLabel(since.d):"—"}。</p>
       ${triDistHTML(L, g.t)}
@@ -874,7 +896,8 @@ document.addEventListener("click", async e=>{
   const gm=e.target.closest("[data-game]"); if(gm){ $("#chooser").hidden=true; switchGame(gm.dataset.game); window.scrollTo({top:0}); return; }
   const g=e.target.closest("#bnav button"); if(g){ S.msg=""; go(g.dataset.g); return; }
   const tab=e.target.closest("#tabs button"); if(tab){ go(S.group, tab.dataset.t); return; }
-  const sw=e.target.closest("[data-sigw]"); if(sw){ S.sigW=+sw.dataset.sigw; render(); return; }
+  const sw=e.target.closest("[data-sigw]"); if(sw){ S.sigW=+sw.dataset.sigw; S.histMark=true; render(); return; }
+  if(e.target.closest("[data-hmark]")){ S.histMark=false; render(); return; }
   const bw=e.target.closest("[data-btw]"); if(bw){ S.btWin=+bw.dataset.btw; render(); return; }
   const gb=e.target.closest("[data-go]"); if(gb){ const [g,t]=gb.dataset.go.split(":"); go(g,t); return; }
   const del=e.target.closest("[data-del]");
