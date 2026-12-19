@@ -29,7 +29,7 @@ const ADMIN_KEY = "t539_admin";  // 管理者密碼只存在這支手機，按�
 const S = {
   group: "tail", tab: "dist", last: {}, range: 100, draws: [], source: "loading", fetchedAt: 0,
   randomPick: null, test: null, ev: null, evPer: 1,
-  game: "539", store: {}, btWin: 150, sigW: 150, histN: 100, histMark: true, admin: "", csv: null, msg: "", msgErr: false, busy: false, refreshing: false
+  game: "539", store: {}, btWin: 150, sigW: 150, histN: 100, histMark: true, trkV: 1, trkW: 150, trkN: 10, trkOpen: false, admin: "", csv: null, msg: "", msgErr: false, busy: false, refreshing: false
 };
 try{ S.admin = localStorage.getItem(ADMIN_KEY) || ""; }catch(e){}
 
@@ -535,7 +535,7 @@ function viewHowto(){
     <p class="note">每一期的期別、日期、星期和 5 個號碼，可以選看最近 10、20、30、40、100、200 期或全部。上方可以用顏色標出 6中3 訊號目前的號碼：紅色是組 A、綠色是組 B，方便看它們以前何時開出；不想看就按「不標」。</p>
     ${shot("hist.png","開獎歷史頁的畫面")}
     <h3>回測 › 選號回測、期望值、6中3訊號、追蹤紀錄</h3>
-    <p class="note">用過去的資料試 8 種選號方法（包括追熱、追冷、追遺漏），看有沒有比亂選厲害；以及每買一注平均能拿回多少錢。「6中3訊號」照網路影片的 KD 方法算出 6 個號碼（兩組三球；找規律可切換用近 30、60、150 期，各列出中 1、2、3 個的次數，另列前 10 名候選組合），並用最近 30 期、150 期回測它有沒有用（另有依波峰預測的第二版）。「追蹤紀錄」從 10/12 起每期自動記錄 6 種版本事前算出的號碼和實際中了幾個，用來公平地往後驗證。</p>
+    <p class="note">用過去的資料試 8 種選號方法（包括追熱、追冷、追遺漏），看有沒有比亂選厲害；以及每買一注平均能拿回多少錢。「6中3訊號」照網路影片的 KD 方法算出 6 個號碼（兩組三球；找規律可切換用近 30、60、150 期，各列出中 1、2、3 個的次數，另列前 10 名候選組合），並用最近 30 期、150 期回測它有沒有用（另有依波峰預測的第二版）。「追蹤紀錄」從 10/12 起每期自動對答案：先選一個版本，就會看到它事前選的 6 個號碼、實際開出什麼、中了幾個（亮球 = 猜中，灰球 = 沒中），上面的成績單會跟「亂選」比較，最下面可以打開六個版本一起比。</p>
     ${shot("ev.png","期望值頁的畫面")}
     <div class="btns">${goBtn("tail","dist","去看尾數")}${goBtn("num","num","去看號碼")}${goBtn("hist","hist","去看歷史")}${goBtn("test","test","去看回測")}</div></div>
 
@@ -730,32 +730,56 @@ function sigTestHTML(){
   return html;
 }
 /* ---------- 6 中 3 追蹤紀錄 ---------- */
+// 亂選 n 期，剛好中 x 次以上的機率（用來判斷「比亂選多」是不是只是運氣）
+function luckTail(n, p, x){ let q=Math.pow(1-p,n), s=0; for(let k=0;k<x;k++){ s+=q; q*=(n-k)/(k+1)*p/(1-p); } return 1-s; }
+
 function viewTrack(){
   const L=S.draws; if(L.length<SIG_W+30) return emptyHTML();
-  const E=E_(), VERS=E.tVers();
-  if(!S.track) S.track={rows:E.tRecs(L), next:E.tNext(L)};
-  const {rows, next}=S.track, last=L[L.length-1], start=dateLabel(E.tStart());
-  const nextDate=G.id==="m6" ? "" : (()=>{ const d=new Date(last.d+"T00:00:00Z"); do{ d.setUTCDate(d.getUTCDate()+1); }while(d.getUTCDay()===0); return dateLabel(ymd(d)); })();
+  const E=E_(), VERS=E.tVers(), m6=G.id==="m6";
+  if(!S.track) S.track={rows:E.tRecs(L), next:E.tNext(L), picks:{}};
+  const {rows, next, picks}=S.track, last=L[L.length-1], start=dateLabel(E.tStart());
+  const ver=VERS.find(v=>v.key===(S.trkV===2?"v2_":"sig")+S.trkW), key=ver.key;
+  // 當時選的 6 個號碼：539 的紀錄裡就有；六合彩用同一個固定規則重算要顯示的那幾期
+  const pickOf=r=>{ if(r.six) return r.six[key]; const id=key+"|"+r.i; if(!(id in picks)){ const s=ver.f(L,r.i); picks[id]=s?s.six:null; } return picks[id]; };
+  const money=v=>Math.round(v).toLocaleString("en-US")+(m6?" 港幣":" 元");
+  const nextDate=m6 ? "" : (()=>{ const d=new Date(last.d+"T00:00:00Z"); do{ d.setUTCDate(d.getUTCDate()+1); }while(d.getUTCDay()===0); return dateLabel(ymd(d)); })();
   let html=`<div class="panel"><h2>6 中 3 追蹤紀錄</h2>
-    <p class="note">從 ${start}${G.id==="m6"?"之後的第一期":""}開始，每一期都用「那一期之前」的資料，照 6 種版本（第一版、第二版 × 找規律 30／60／150 期）各算出 6 個號碼，開獎後對照中了幾個。規則從開始追蹤後就固定不改，所以這裡的紀錄就是「事前算好、事後對獎」的真實結果。</p>
-    <div class="verdict">回測是用過去的資料「事後」驗證，試了很多種方法，總會有一兩種剛好看起來很好。往後追蹤才是公平的測試：如果某個版本真的有效，未來幾百期應該會持續高於理論值（${E.six}約 ${(E.P6()*100).toFixed(1)}%、平均中 ${E.avg.toFixed(3)} 個）；如果是運氣，就會慢慢回到理論值附近。</div></div>`;
-  html+=`<div class="panel"><h2>下一期${nextDate?`（${nextDate}）`:""}各版本的號碼</h2>
-    <p class="note">用到 ${dateLabel(last.d)} 的資料算出，開獎後會自動記錄到下面。</p>
-    <div class="list">${VERS.map(v=>`<div class="it"><span>${v.name}</span>${next[v.key]?sballs(next[v.key]):'<span class="note">沒有訊號</span>'}</div>`).join("")}</div></div>`;
-  if(!rows.length) return html+`<div class="panel"><h2>累積結果</h2><p class="note">還沒有資料。${start}${G.id==="m6"?"之後第一期":""}開獎、晚上自動更新後，這裡就會出現第一筆紀錄。</p></div>`;
-  const sum=VERS.map(v=>{ const rs=rows.filter(r=>r.hits[v.key]!==null), hs=rs.map(r=>r.hits[v.key]); const n=hs.length;
-    return {v, n, six:hs.filter(h=>h>=3).length, avg:n?hs.reduce((a,b)=>a+b,0)/n:0, pay:rs.reduce((a,r)=>a+E.tPay(r,v.key),0), big:hs.filter(h=>h>=4).length}; });
-  html+=`<div class="panel"><h2>累積結果（${rows.length} 期）</h2>
-    <div class="scroll"><table><thead><tr><th>版本</th><th>${E.six}</th><th>平均中幾個</th><th>${E.payLabel}</th></tr></thead><tbody>
-    ${sum.map(x=>`<tr><td>${x.v.name}</td><td><span class="n">${x.six} 次</span><small class="avg">${x.n?(x.six/x.n*100).toFixed(1):"—"}%</small></td><td><span class="n">${x.n?x.avg.toFixed(3):"—"}</span></td><td><span class="n">${x.n?(x.pay/(x.n*E.unit)*100).toFixed(0):"—"}%</span></td></tr>`).join("")}
-    <tr class="theo"><td>理論值</td><td><span class="n">${(E.P6()*rows.length).toFixed(1)} 次</span><small class="avg">${(E.P6()*100).toFixed(1)}%</small></td><td><span class="n">${E.avg.toFixed(3)}</span></td><td><span class="n">${E.ret}%</span></td></tr></tbody></table></div>
-    <p class="note">${rows.length<100?`目前只有 ${rows.length} 期，${E.six}理論上平均每 ${Math.round(1/E.P6())} 期才一次，樣本太少，先不要下結論；至少累積幾百期再看。`:"期數越多越準。看的重點是：有沒有哪個版本長期、穩定地高於理論值。"}</p></div>`;
-  const keys=VERS.map(v=>v.key), short=["一<br>30","一<br>60","一<br>150","二<br>30","二<br>60","二<br>150"];
-  html+=`<div class="panel"><h2>每期紀錄</h2>
-    <p class="note">每一格是該版本 6 個號碼中了幾個${G.id==="m6"?"主號":""}，3 個以上（${E.six}）會標紅。欄位「一／30」是第一版用 30 期找規律，「二／60」是第二版用 60 期，以此類推。</p>
-    <div class="scroll"><table class="trk"><thead><tr><th>日期／開出</th>${short.map(s=>`<th>${s}</th>`).join("")}</tr></thead><tbody>
-    ${rows.slice().reverse().map(r=>`<tr><td class="trkd"><span>${+r.d.slice(5,7)}/${+r.d.slice(8,10)}</span>${G.id==="m6"?smallDraw(r.x):sballs(r.n)}</td>${keys.map(k=>{ const h=r.hits[k]; return `<td><span class="n${h>=3?" hit3":""}">${h===null?"—":h}</span></td>`; }).join("")}</tr>`).join("")}
-    </tbody></table></div></div>`;
+    <p class="note">就像對答案：每期開獎<b>前</b>的資料先算出 6 個號碼，開獎<b>後</b>看中幾個。從 ${start}${m6?"之後的第一期":""}開始，規則固定不改。</p>
+    <p class="note">選一個版本來看：</p>
+    <div class="seg"><button data-trkv="1" aria-pressed="${S.trkV===1}">第一版</button><button data-trkv="2" aria-pressed="${S.trkV===2}">第二版</button></div>
+    <div class="seg">${SIG_WS.map(w=>`<button data-trkw="${w}" aria-pressed="${S.trkW===w}">近 ${w} 期</button>`).join("")}</div>
+    <h2 class="gh trknext">下一期${nextDate?" "+nextDate:""}的 6 個號碼</h2>
+    ${next[key]?`<div class="latest sixb">${next[key].map(ballHTML).join("")}</div>`:'<p class="note">這個版本目前沒有訊號。</p>'}</div>`;
+  if(!rows.length) return html+`<div class="panel"><h2>成績單</h2><p class="note">還沒有資料。${start}${m6?"之後第一期":""}開獎、晚上自動更新後，這裡就會出現第一筆紀錄。</p></div>`;
+  const sum=VERS.map(v=>{ const rs=rows.filter(r=>r.hits[v.key]!==null), hs=rs.map(r=>r.hits[v.key]), n=hs.length;
+    return {v, n, six:hs.filter(h=>h>=3).length, avg:n?hs.reduce((a,b)=>a+b,0)/n:0, pay:rs.reduce((a,r)=>a+E.tPay(r,v.key),0), dist:[0,1,2].map(k=>hs.filter(h=>h===k).length)}; });
+  const me=sum.find(x=>x.v===ver), exp=E.P6()*me.n, every=Math.round(1/E.P6());
+  const verdict = me.n<100 ? `目前才 ${me.n} 期，太少，還看不出有沒有用。亂選也要平均 ${every} 期才會中一次 3 個以上，至少累積幾百期再看。`
+    : me.six>exp && luckTail(me.n,E.P6(),me.six)<0.01 ? "目前比亂選多，但同時在看 6 個版本，其中一個剛好運氣好並不奇怪。要長期都這樣才算數。"
+    : me.six<exp*0.5 ? "目前沒有比亂選好，次數還偏少。" : "目前跟亂選差不多，看不出這個方法有用。";
+  const bar=(name,k)=>`<div class="tbar"><span>${name}</span><i><b style="width:${me.n?k/me.n*100:0}%"></b></i><span class="n">${k} 期</span></div>`;
+  html+=`<div class="panel"><h2>成績單：${ver.name}</h2>
+    <div class="tgrid"><div><small>已經對獎</small><b>${me.n} 期</b></div>
+      <div><small>中 3 個以上</small><b>${me.six} 次</b><small>亂選大約 ${exp.toFixed(1)} 次</small></div>
+      <div><small>如果每期都買，共花</small><b>${money(me.n*E.unit)}</b></div>
+      <div><small>總共拿回</small><b>${money(me.pay)}</b></div></div>
+    <div class="verdict">${verdict}</div>
+    <h2 class="gh">每期中幾個${m6?"主號":""}？</h2>
+    ${bar("中 0 個",me.dist[0])}${bar("中 1 個",me.dist[1])}${bar("中 2 個",me.dist[2])}${bar("中 3 個以上",me.six)}
+    <p class="note">${E.payNote}這只是試算，不是建議買。</p></div>`;
+  const N=Math.min(S.trkN, rows.length);
+  html+=`<div class="panel"><h2>每期對答案</h2>
+    <p class="note">亮的球 = 猜中，灰的球 = 沒中。${m6?"只算 6 個主號，特別號（藍球）不算。":""}</p>
+    ${rows.slice(-N).reverse().map(r=>{ const h=r.hits[key], p=pickOf(r), d=m6?r.x.main:r.n;
+      return `<div class="trow"><div class="thead"><span>${dateLabel(r.d)}</span>${h===null?'<span class="tres">沒有訊號</span>':`<span class="tres${h>=3?" win":""}">中 ${h} 個</span>`}</div>
+        ${p?`<div class="tline"><span>事前選的</span><span class="sballs">${p.map(v=>`<span class="gball sm${d.includes(v)?"":" off"}">${pad2(v)}</span>`).join("")}</span></div>`:""}
+        <div class="tline"><span>實際開出</span>${m6?smallDraw(r.x):sballs(r.n)}</div></div>`; }).join("")}
+    ${N<rows.length?`<div class="btns"><button class="btn ghost" data-act="trkmore">看更早的（還有 ${rows.length-N} 期）</button></div>`:""}</div>`;
+  html+=`<div class="panel"><details class="tcmp"${S.trkOpen?" open":""}><summary>六個版本一起比較</summary>
+    <div class="scroll"><table><thead><tr><th>版本</th><th>中 3 個+</th><th>平均中</th><th>花百元<br>拿回</th></tr></thead><tbody>
+    ${sum.map(x=>`<tr><td>${x.v.name}</td><td><span class="n">${x.six} 次</span></td><td><span class="n">${x.n?x.avg.toFixed(2):"—"}</span></td><td><span class="n">${x.n?(x.pay/(x.n*E.unit)*100).toFixed(0)+" 元":"—"}</span></td></tr>`).join("")}
+    <tr class="theo"><td>亂選大約</td><td><span class="n">${(E.P6()*rows.length).toFixed(1)} 次</span></td><td><span class="n">${E.avg.toFixed(2)}</span></td><td><span class="n">${E.ret} 元</span></td></tr></tbody></table></div>
+    <p class="note">看的重點：有沒有哪個版本長期、穩定地比「亂選」那一列高。一次比 6 個版本，總會有一個剛好最好，那通常是運氣。「平均中」是平均每期中幾個。「拿回」那欄，亂選的 ${E.ret} 元是很長期的平均，含極少數中大獎的人，期數少時幾乎都會比它低，先看前兩欄就好。</p></details></div>`;
   return html;
 }
 
@@ -897,6 +921,9 @@ document.addEventListener("click", async e=>{
   const g=e.target.closest("#bnav button"); if(g){ S.msg=""; go(g.dataset.g); return; }
   const tab=e.target.closest("#tabs button"); if(tab){ go(S.group, tab.dataset.t); return; }
   const sw=e.target.closest("[data-sigw]"); if(sw){ S.sigW=+sw.dataset.sigw; S.histMark=true; render(); return; }
+  const tv=e.target.closest("[data-trkv],[data-trkw]"); if(tv){ if(tv.dataset.trkv) S.trkV=+tv.dataset.trkv; else S.trkW=+tv.dataset.trkw; render(); return; }
+  if(e.target.closest("[data-act=trkmore]")){ S.trkN+=20; render(); return; }
+  if(e.target.closest(".tcmp summary")){ S.trkOpen=!S.trkOpen; return; }
   if(e.target.closest("[data-hmark]")){ S.histMark=false; render(); return; }
   const bw=e.target.closest("[data-btw]"); if(bw){ S.btWin=+bw.dataset.btw; render(); return; }
   const gb=e.target.closest("[data-go]"); if(gb){ const [g,t]=gb.dataset.go.split(":"); go(g,t); return; }
